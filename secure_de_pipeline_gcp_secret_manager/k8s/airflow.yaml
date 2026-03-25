@@ -1,0 +1,120 @@
+apiVersion: apps/v1                             # API group for Deployments
+kind: Deployment                                # Airflow webserver deployment
+metadata:
+  name: airflow-webserver                       # Deployment name
+  namespace: de-demo                            # Namespace for Airflow
+spec:
+  replicas: 1                                   # One webserver replica for demo
+  selector:
+    matchLabels:
+      app: airflow-webserver                    # Selector label
+  template:
+    metadata:
+      labels:
+        app: airflow-webserver                  # Pod label
+    spec:
+      containers:
+        - name: airflow-webserver               # Container name
+          image: apache/airflow:2.10.1          # Official Airflow image
+          ports:
+            - containerPort: 8080               # Airflow UI port
+          env:
+            - name: AIRFLOW__CORE__EXECUTOR     # Execution model
+              value: SequentialExecutor         # Simple demo executor
+            - name: AIRFLOW__CORE__LOAD_EXAMPLES
+              value: "False"                    # Skip sample DAGs
+            - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+              value: sqlite:////opt/airflow/airflow.db  # Local SQLite metadata DB for demo
+          volumeMounts:
+            - name: dags-volume
+              mountPath: /opt/airflow/dags      # Mount custom DAGs into Airflow
+            - name: airflow-home
+              mountPath: /opt/airflow           # Airflow home directory
+          command: ["/bin/bash", "-c"]          # Start webserver after DB init
+          args:
+            - |
+              airflow db migrate &&               airflow webserver
+      volumes:
+        - name: dags-volume
+          configMap:
+            name: airflow-dags                  # ConfigMap containing the DAG file
+        - name: airflow-home
+          emptyDir: {}                          # Ephemeral Airflow home for demo
+---
+apiVersion: apps/v1                             # API group for Deployments
+kind: Deployment                                # Airflow scheduler deployment
+metadata:
+  name: airflow-scheduler                       # Deployment name
+  namespace: de-demo                            # Namespace for Airflow
+spec:
+  replicas: 1                                   # One scheduler replica
+  selector:
+    matchLabels:
+      app: airflow-scheduler                    # Selector label
+  template:
+    metadata:
+      labels:
+        app: airflow-scheduler                  # Pod label
+    spec:
+      containers:
+        - name: airflow-scheduler               # Container name
+          image: apache/airflow:2.10.1          # Official Airflow image
+          env:
+            - name: AIRFLOW__CORE__EXECUTOR
+              value: SequentialExecutor         # Simple demo executor
+            - name: AIRFLOW__CORE__LOAD_EXAMPLES
+              value: "False"
+            - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+              value: sqlite:////opt/airflow/airflow.db  # Local SQLite metadata DB for demo
+          volumeMounts:
+            - name: dags-volume
+              mountPath: /opt/airflow/dags      # DAG mount path
+            - name: airflow-home
+              mountPath: /opt/airflow           # Airflow home directory
+          command: ["/bin/bash", "-c"]          # Start scheduler after DB init
+          args:
+            - |
+              airflow db migrate &&               airflow scheduler
+      volumes:
+        - name: dags-volume
+          configMap:
+            name: airflow-dags                  # ConfigMap containing DAG code
+        - name: airflow-home
+          emptyDir: {}                          # Ephemeral Airflow home for demo
+---
+apiVersion: v1                                  # Core Kubernetes API
+kind: Service                                   # Exposes the Airflow UI internally
+metadata:
+  name: airflow-webserver                       # Service name
+  namespace: de-demo                            # Namespace for the Service
+spec:
+  selector:
+    app: airflow-webserver                      # Route to the Airflow webserver pod
+  ports:
+    - port: 8080                                # Service port
+      targetPort: 8080                          # Container port
+      protocol: TCP                             # TCP for HTTP traffic
+  type: ClusterIP                               # Internal-only service
+---
+apiVersion: v1                                  # Core Kubernetes API
+kind: ConfigMap                                 # Stores the DAG file contents
+metadata:
+  name: airflow-dags                            # ConfigMap name referenced by Airflow
+  namespace: de-demo                            # Namespace for the ConfigMap
+data:
+  secure_pipeline_dag.py: |
+    from datetime import datetime
+    from airflow import DAG
+    from airflow.operators.bash import BashOperator
+
+    with DAG(
+        dag_id="secure_pipeline",
+        start_date=datetime(2025, 1, 1),
+        schedule="@daily",
+        catchup=False,
+        tags=["data-engineering", "secret-manager", "kubernetes"],
+    ) as dag:
+        run_pipeline = BashOperator(
+            task_id="run_pipeline",
+            bash_command="python /opt/project/app/pipeline.py",
+        )

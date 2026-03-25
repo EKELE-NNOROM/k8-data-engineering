@@ -1,0 +1,47 @@
+apiVersion: apps/v1                     # API group for Deployments
+kind: Deployment                        # Manages the Postgres pod
+metadata:
+  name: postgres                        # Deployment name
+  namespace: de-demo                    # Namespace where Postgres runs
+spec:
+  replicas: 1                           # One Postgres instance for demo purposes
+  selector:
+    matchLabels:
+      app: postgres                     # Pods managed by this Deployment
+  template:
+    metadata:
+      labels:
+        app: postgres                   # Label matched by the Service
+    spec:
+      containers:
+        - name: postgres                # Container name
+          image: postgres:15            # Official Postgres image
+          ports:
+            - containerPort: 5432       # Postgres listens on port 5432
+          env:
+            - name: POSTGRES_DB         # Initial database name
+              value: analytics
+            - name: POSTGRES_USER       # Bootstrap username
+              value: bootstrap_user
+            - name: POSTGRES_PASSWORD   # Bootstrap password for the demo database
+              value: bootstrap_pass
+          volumeMounts:
+            - name: postgres-data       # Mounted volume name
+              mountPath: /var/lib/postgresql/data  # Standard Postgres data directory
+      volumes:
+        - name: postgres-data           # Volume backing the Postgres data directory
+          emptyDir: {}                  # Ephemeral storage for demo only; use a PVC in production
+---
+apiVersion: v1                          # Core Kubernetes API
+kind: Service                           # Stable virtual IP for Postgres
+metadata:
+  name: postgres                        # Service name used by applications
+  namespace: de-demo                    # Namespace of the Service
+spec:
+  selector:
+    app: postgres                       # Route traffic to pods with this label
+  ports:
+    - port: 5432                        # Service port inside the cluster
+      targetPort: 5432                  # Container port on the Postgres pod
+      protocol: TCP                     # Protocol for database traffic
+  type: ClusterIP                       # Internal-only service

@@ -1,0 +1,8 @@
+pandas==2.2.2
+requests==2.32.3
+sqlalchemy==2.0.35
+psycopg2-binary==2.9.9
+google-cloud-secret-manager==2.21.0
+apache-airflow==2.10.1
+fastapi==0.115.0
+uvicorn[standard]==0.30.6

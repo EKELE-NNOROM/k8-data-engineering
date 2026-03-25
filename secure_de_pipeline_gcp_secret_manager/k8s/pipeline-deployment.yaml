@@ -1,0 +1,43 @@
+apiVersion: apps/v1                     # API group for Deployments
+kind: Deployment                        # Runs the pipeline container
+metadata:
+  name: secure-de-pipeline              # Deployment name
+  namespace: de-demo                    # Namespace for the workload
+spec:
+  replicas: 1                           # Single replica is enough for this batch demo
+  selector:
+    matchLabels:
+      app: secure-de-pipeline           # Deployment manages pods with this label
+  template:
+    metadata:
+      labels:
+        app: secure-de-pipeline         # Pod label
+    spec:
+      containers:
+        - name: pipeline                # Main application container
+          image: your-repo/secure-de-pipeline:latest  # Replace with your built image
+          imagePullPolicy: IfNotPresent # Pull only when the image is not present
+          env:
+            - name: GCP_PROJECT_ID      # GCP project that owns the Secret Manager secret
+              value: your-project-id
+            - name: DB_SECRET_ID        # Secret Manager secret name
+              value: db-credentials
+            - name: DB_HOST             # Internal Postgres Service hostname
+              value: postgres
+            - name: DB_PORT             # Internal Postgres port
+              value: "5432"
+            - name: DB_NAME             # Target analytics database
+              value: analytics
+            - name: SOURCE_API_URL      # Example source API to extract from
+              value: https://jsonplaceholder.typicode.com/posts
+            - name: GOOGLE_APPLICATION_CREDENTIALS    # Path used by Google SDK auth
+              value: /var/secrets/google/key.json
+          volumeMounts:
+            - name: gcp-key-volume      # Volume containing the GCP key file
+              mountPath: /var/secrets/google  # Mount directory inside the container
+              readOnly: true            # Prevent writes to the mounted secret
+          command: ["python", "app/pipeline.py"]      # Batch entry point for the ETL
+      volumes:
+        - name: gcp-key-volume          # Volume definition for the GCP key secret
+          secret:
+            secretName: gcp-service-account-key       # Kubernetes Secret providing key.json
