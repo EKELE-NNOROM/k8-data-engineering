@@ -1,0 +1,73 @@
+apiVersion: apps/v1                                  # Deployment API version
+kind: Deployment                                     # Runs and manages pod replicas
+metadata:
+  name: warehouse-postgres                           # Deployment name
+  namespace: retail-data                             # Target namespace
+spec:
+  replicas: 1                                        # Single warehouse database pod
+  selector:
+    matchLabels:
+      app: warehouse-postgres                        # Selector used by deployment and service
+  template:
+    metadata:
+      labels:
+        app: warehouse-postgres                      # Pod label used by service selector
+    spec:
+      containers:
+        - name: postgres                             # Container name
+          image: postgres:15                         # Official Postgres image
+          ports:
+            - containerPort: 5432                    # Database listen port inside the container
+          env:
+            - name: POSTGRES_DB                      # Initial database name
+              value: analytics
+            - name: POSTGRES_USER                    # Initial database user
+              value: analytics_user
+            - name: POSTGRES_PASSWORD                # Initial database password
+              valueFrom:
+                secretKeyRef:
+                  name: orders-pipeline-secret       # Read password from secret
+                  key: WAREHOUSE_DB_PASSWORD
+          volumeMounts:
+            - name: warehouse-storage                # Mount persistent storage into Postgres
+              mountPath: /var/lib/postgresql/data    # Standard Postgres data directory
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U analytics_user -d analytics"]  # Probe DB readiness
+            initialDelaySeconds: 10                  # Delay before first probe
+            periodSeconds: 10                        # Probe interval
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U analytics_user -d analytics"]  # Probe DB liveness
+            initialDelaySeconds: 30                  # Delay before first liveness probe
+            periodSeconds: 20                        # Probe interval
+      volumes:
+        - name: warehouse-storage                    # Backing storage for Postgres data
+          persistentVolumeClaim:
+            claimName: warehouse-postgres-pvc        # Reference to PVC defined below
+---
+apiVersion: v1                                       # Core API group
+kind: PersistentVolumeClaim                          # Request for persistent storage
+metadata:
+  name: warehouse-postgres-pvc                       # PVC name referenced by the deployment
+  namespace: retail-data                             # Target namespace
+spec:
+  accessModes:
+    - ReadWriteOnce                                  # Mounted read/write by a single node
+  resources:
+    requests:
+      storage: 2Gi                                   # Requested volume size
+---
+apiVersion: v1                                       # Core API group
+kind: Service                                        # Stable in-cluster endpoint
+metadata:
+  name: warehouse-postgres                           # Service name used as DB host
+  namespace: retail-data                             # Target namespace
+spec:
+  selector:
+    app: warehouse-postgres                          # Route traffic to matching pod
+  ports:
+    - protocol: TCP                                  # Postgres uses TCP
+      port: 5432                                     # Service port inside the cluster
+      targetPort: 5432                               # Container port to forward to
+  type: ClusterIP                                    # Internal-only service

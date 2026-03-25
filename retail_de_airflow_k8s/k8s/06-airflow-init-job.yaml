@@ -1,0 +1,32 @@
+apiVersion: batch/v1                                                    # Batch API version
+kind: Job                                                                     # One-off initialization workload
+metadata:
+  name: airflow-init                                                          # Job name
+  namespace: retail-data                                                      # Target namespace
+spec:
+  template:
+    metadata:
+      labels:
+        app: airflow-init                                                     # Label for init pod
+    spec:
+      restartPolicy: OnFailure                                                # Retry the pod if it fails
+      containers:
+        - name: airflow-init                                                  # Container name
+          image: YOUR_DOCKERHUB_USERNAME/retail-airflow-pipeline:latest       # Replace with your image
+          imagePullPolicy: IfNotPresent                                       # Pull only if needed
+          envFrom:
+            - configMapRef:
+                name: orders-pipeline-config                                  # Load non-sensitive config
+            - secretRef:
+                name: orders-pipeline-secret                                  # Load sensitive config
+          command: ["bash", "-c"]                                             # Use shell to run multiple commands
+          args:
+            - |
+              airflow db migrate && \
+              airflow users create \
+                --username "${AIRFLOW_ADMIN_USERNAME}" \
+                --password "${AIRFLOW_ADMIN_PASSWORD}" \
+                --firstname Admin \
+                --lastname User \
+                --role Admin \
+                --email admin@example.com || true

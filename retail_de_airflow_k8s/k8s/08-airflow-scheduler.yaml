@@ -1,0 +1,33 @@
+apiVersion: apps/v1                                                    # Deployment API version
+kind: Deployment                                                               # Deployment controller
+metadata:
+  name: airflow-scheduler                                                      # Airflow scheduler deployment
+  namespace: retail-data                                                       # Target namespace
+spec:
+  replicas: 1                                                                  # Single scheduler pod
+  selector:
+    matchLabels:
+      app: airflow-scheduler                                                   # Selector label
+  template:
+    metadata:
+      labels:
+        app: airflow-scheduler                                                 # Pod label
+    spec:
+      containers:
+        - name: airflow-scheduler                                              # Container name
+          image: YOUR_DOCKERHUB_USERNAME/retail-airflow-pipeline:latest        # Replace with your image
+          imagePullPolicy: IfNotPresent                                        # Pull only if image missing locally
+          envFrom:
+            - configMapRef:
+                name: orders-pipeline-config                                   # Load config values
+            - secretRef:
+                name: orders-pipeline-secret                                   # Load secret values
+          command: ["bash", "-c"]                                              # Use shell wrapper
+          args:
+            - "airflow scheduler"                                              # Start the Airflow scheduler
+          volumeMounts:
+            - name: airflow-data                                               # Local storage for intermediate files
+              mountPath: /opt/airflow/data
+      volumes:
+        - name: airflow-data                                                   # Ephemeral storage for extract/transform output
+          emptyDir: {}

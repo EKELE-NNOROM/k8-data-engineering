@@ -1,0 +1,17 @@
+apiVersion: v1                                    # Core API group
+kind: ConfigMap                                   # Non-sensitive configuration values
+metadata:
+  name: orders-pipeline-config                    # Name used by Airflow pods
+  namespace: retail-data                          # Target namespace
+data:
+  SOURCE_API_URL: "http://mock-orders-api:9000/orders"   # In-cluster URL of the source API
+  WAREHOUSE_DB_HOST: "warehouse-postgres"                # Service name of warehouse database
+  WAREHOUSE_DB_PORT: "5432"                              # Postgres port
+  WAREHOUSE_DB_NAME: "analytics"                         # Analytics warehouse DB name
+  WAREHOUSE_DB_USER: "analytics_user"                    # Analytics DB user
+  RAW_DIR: "/opt/airflow/data/raw"                       # Raw landing directory inside Airflow container
+  PROCESSED_DIR: "/opt/airflow/data/processed"           # Curated output directory inside Airflow container
+  AIRFLOW__CORE__EXECUTOR: "LocalExecutor"               # Airflow executor type
+  AIRFLOW__CORE__LOAD_EXAMPLES: "False"                  # Disable tutorial/example DAGs
+  AIRFLOW__CORE__DAGS_FOLDER: "/opt/airflow/dags"        # DAG discovery path
+  AIRFLOW__WEBSERVER__RBAC: "True"                       # Enable role-based UI behavior

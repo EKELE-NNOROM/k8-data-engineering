@@ -1,0 +1,55 @@
+apiVersion: apps/v1                                                    # Deployment API version
+kind: Deployment                                                               # Deployment controller
+metadata:
+  name: airflow-webserver                                                      # Airflow UI deployment
+  namespace: retail-data                                                       # Target namespace
+spec:
+  replicas: 1                                                                  # Single webserver pod
+  selector:
+    matchLabels:
+      app: airflow-webserver                                                   # Selector label
+  template:
+    metadata:
+      labels:
+        app: airflow-webserver                                                 # Pod label
+    spec:
+      containers:
+        - name: airflow-webserver                                              # Container name
+          image: YOUR_DOCKERHUB_USERNAME/retail-airflow-pipeline:latest        # Replace with your image
+          imagePullPolicy: IfNotPresent                                        # Pull only if image missing locally
+          envFrom:
+            - configMapRef:
+                name: orders-pipeline-config                                   # Load config values
+            - secretRef:
+                name: orders-pipeline-secret                                   # Load secret values
+          command: ["bash", "-c"]                                              # Use shell wrapper
+          args:
+            - "airflow webserver"                                              # Start the Airflow webserver
+          ports:
+            - containerPort: 8080                                              # Airflow UI port
+          readinessProbe:
+            httpGet:
+              path: /health                                                    # Webserver health endpoint
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          volumeMounts:
+            - name: airflow-data                                               # Shared local data directories
+              mountPath: /opt/airflow/data
+      volumes:
+        - name: airflow-data                                                   # Ephemeral storage for raw/processed files
+          emptyDir: {}
+---
+apiVersion: v1                                                                 # Core API group
+kind: Service                                                                  # Stable endpoint for Airflow UI
+metadata:
+  name: airflow-webserver                                                      # Service name
+  namespace: retail-data                                                       # Target namespace
+spec:
+  selector:
+    app: airflow-webserver                                                     # Route traffic to matching pod
+  ports:
+    - protocol: TCP
+      port: 8080                                                               # Cluster service port
+      targetPort: 8080                                                         # Container port
+  type: ClusterIP                                                              # Use port-forward for local access

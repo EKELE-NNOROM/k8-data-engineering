@@ -1,0 +1,65 @@
+apiVersion: apps/v1                                  # Deployment API version
+kind: Deployment                                     # Deployment controller
+metadata:
+  name: airflow-postgres                             # Airflow metadata DB deployment
+  namespace: retail-data                             # Target namespace
+spec:
+  replicas: 1                                        # Single metadata database pod
+  selector:
+    matchLabels:
+      app: airflow-postgres                          # Selector label
+  template:
+    metadata:
+      labels:
+        app: airflow-postgres                        # Pod label
+    spec:
+      containers:
+        - name: postgres                             # Container name
+          image: postgres:15                         # Official Postgres image
+          ports:
+            - containerPort: 5432                    # Postgres port
+          env:
+            - name: POSTGRES_DB                      # Metadata database name
+              value: airflow
+            - name: POSTGRES_USER                    # Metadata database user
+              value: airflow_user
+            - name: POSTGRES_PASSWORD                # Metadata database password
+              value: airflow_pass
+          volumeMounts:
+            - name: airflow-postgres-storage         # Persistent storage mount
+              mountPath: /var/lib/postgresql/data    # Standard Postgres data directory
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U airflow_user -d airflow"]   # Ready check
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      volumes:
+        - name: airflow-postgres-storage             # Volume backing the metadata DB
+          persistentVolumeClaim:
+            claimName: airflow-postgres-pvc          # Reference to PVC defined below
+---
+apiVersion: v1                                       # Core API group
+kind: PersistentVolumeClaim                          # Persistent storage request
+metadata:
+  name: airflow-postgres-pvc                         # PVC name
+  namespace: retail-data                             # Target namespace
+spec:
+  accessModes:
+    - ReadWriteOnce                                  # Single-node read/write access
+  resources:
+    requests:
+      storage: 2Gi                                   # Requested capacity
+---
+apiVersion: v1                                       # Core API group
+kind: Service                                        # Stable endpoint for the metadata DB
+metadata:
+  name: airflow-postgres                             # Service name used in Airflow SQLAlchemy connection
+  namespace: retail-data                             # Target namespace
+spec:
+  selector:
+    app: airflow-postgres                            # Route traffic to matching pod
+  ports:
+    - protocol: TCP
+      port: 5432
+      targetPort: 5432
+  type: ClusterIP                                    # Internal-only service
